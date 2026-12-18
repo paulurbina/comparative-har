@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Comparador de servicios HAR</title>
+<meta name="claude:search" content="Herramienta para comparar dos archivos HAR, uno de un ambiente de prueba y otro de producción, y ver qué servicios XHR/Fetch faltan, fallan, cambian de status, de estructura JSON, de parámetros o de tiempo. Se arrastran los dos HAR y aparece un resumen por severidad, una tabla filtrable con detalle por endpoint y botones para copiar el reporte a Excel o Jira. Estilo ficha técnica con franja azul cobalto. También llamado diff de HAR, comparador de network o validación de regresión de APIs.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0f1a,#e8ecf8);--mut:light-dark(#555e72,#9ba4ba);--zone:light-dark(#eef2ff,#11172e);--line:light-dark(#d5dbef,#262f50);--cob:#1240e0;--acc:light-dark(#1240e0,#8aa4ff);--crit:light-dark(#c8102e,#ff6b6b);--rev:light-dark(#b45309,#f6ad55);--min:light-dark(#5b6478,#a7afc2);--ok:light-dark(#13803d,#4ade80);--h:'Space Grotesk',system-ui,sans-serif;--m:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+.w{max-width:1240px;margin:0 auto;padding:0 clamp(16px,3vw,32px)}
+h1,h2,h3{font-family:var(--h);line-height:1.05;margin:0}
+button,input{font:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.critico{--c:var(--crit)}.revisar{--c:var(--rev)}.menor{--c:var(--min)}.ok{--c:var(--ok)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.kpi div:first-child{grid-column:1/-1}.ep{min-width:170px}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--cob);color:#fff;padding:28px 0 26px}
+header h1{font-size:clamp(30px,4.6vw,48px);font-weight:600;max-width:22ch}
+header p{margin:12px 0 0;max-width:68ch;color:#dfe6ff}
+</style>
+<header><div class="w">
+<h1>Prueba vs producción: ¿qué servicios cambiaron?</h1>
+<p>Sube el HAR de cada ambiente y verás qué servicios faltan, fallan o responden distinto. Los archivos se leen solo en tu navegador: no se suben a ningún lado.</p>
+</div></header>
+
+<style>
+.load{padding:24px 0 6px}
+.zones{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
+.z{position:relative;display:grid;gap:6px;align-content:center;min-height:150px;padding:20px 22px;background:var(--zone);border:2px dashed var(--line);border-radius:10px;cursor:pointer}
+.z:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+.z.over,.z.on{border-style:solid;border-color:var(--acc)}
+.z input{position:absolute;opacity:0;width:1px;height:1px}
+.z b{font:600 14px/1 var(--h);color:var(--acc)}
+.z strong{font:600 clamp(19px,2.4vw,24px)/1.2 var(--h);overflow-wrap:anywhere}
+.z span{color:var(--mut);font-size:14px}
+.z span.err{color:var(--crit);font-weight:600}
+.opts{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin-top:16px;font-size:15px}
+.opts label{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
+.opts input[type=checkbox]{width:18px;height:18px;accent-color:var(--cob)}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg label{position:relative;padding:0 14px}
+.seg label:has(input:checked){background:var(--cob);color:#fff}
+.seg label:has(input:focus-visible){outline:3px solid var(--acc);outline-offset:-3px}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.btn{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font-weight:500}
+.btn:hover{border-color:var(--acc)}
+.sp{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+</style>
+<section class="load"><div class="w">
+<div class="zones">
+<label class="z" id="zP" for="fP"><input type="file" id="fP" accept=".har,.json,application/json"><b>Producción</b><strong id="nP">Suelta aquí el HAR de producción</strong><span id="cP">o haz clic para elegirlo</span></label>
+<label class="z" id="zT" for="fT"><input type="file" id="fT" accept=".har,.json,application/json"><b>Workspace de prueba</b><strong id="nT">Suelta aquí el HAR de prueba</strong><span id="cT">o haz clic para elegirlo</span></label>
+</div>
+<div class="opts">
+<div class="seg" role="radiogroup" aria-label="Qué comparar"><label><input type="radio" name="mode" value="svc" id="mSvc" checked>Solo servicios (XHR/Fetch)</label><label><input type="radio" name="mode" value="all" id="mAll">Todo</label></div>
+<label><input type="checkbox" id="oTp" checked>Ocultar analítica y terceros</label>
+<label><input type="checkbox" id="oHost">Distinguir por dominio</label>
+<div class="sp"><button class="btn" id="bEx" type="button">Ver ejemplo</button><button class="btn" id="bClr" type="button">Limpiar</button></div>
+</div>
+</div></section>
+
+<style>
+.res{padding:26px 0 40px}
+.note{font-size:13px;color:var(--mut);margin:0 0 8px}
+.res h2{font-size:clamp(26px,3.6vw,40px);font-weight:600;max-width:30ch}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:22px 0 0}
+.kpi div{background:var(--bg);padding:14px 16px}
+.kpi strong{display:block;font:600 clamp(32px,4vw,44px)/1 var(--h);color:var(--c,inherit)}
+.kpi span{font-size:14px;color:var(--mut)}
+.bar{display:flex;height:12px;border-radius:6px;overflow:hidden;margin:14px 0 0;background:var(--zone)}
+.bar i{display:block;height:100%;background:var(--c)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:26px 0 10px}
+#chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font-weight:500}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tools input[type=search]{flex:1 1 220px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:16px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--mut);font-size:13px;padding:8px 10px;border-bottom:2px solid var(--ink);white-space:nowrap}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr.r{cursor:pointer}tr.r:hover td,tr.r[aria-expanded=true] td{background:var(--zone)}
+.mono,.ep{font-family:var(--m);font-size:13px}
+.ep{overflow-wrap:anywhere;min-width:220px}
+.num{white-space:nowrap;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
+.fl{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.fl em{font-style:normal;font-size:12px;padding:1px 7px;border:1px solid var(--line);border-radius:4px;color:var(--mut)}
+.bad{color:var(--crit);font-weight:600}
+.det>td{background:var(--zone);padding:16px}
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px}
+.cmp h3{font-size:16px;margin-bottom:8px}
+.cmp dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;font-size:13px}
+.cmp dt{color:var(--mut)}.cmp dd{margin:0;font-family:var(--m);overflow-wrap:anywhere}
+.dif{margin:14px 0 0;font-size:14px}
+.dif p{margin:6px 0}
+.dif code{font-size:12px;padding:1px 6px;border-radius:4px;background:var(--bg);border:1px solid var(--line);margin:2px;display:inline-block}
+details{margin-top:12px}summary{cursor:pointer;font-weight:500;min-height:32px}
+pre{font-size:12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px;max-height:260px;white-space:pre-wrap;word-break:break-all;margin:6px 0 0}
+.empty{padding:40px 20px;text-align:center;color:var(--mut);border:1px dashed var(--line);border-radius:10px}
+#cpy{width:100%;min-height:140px;margin:0 0 10px;font:12px var(--m);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px}
+</style>
+<section class="res"><div class="w">
+<p class="note" id="smp">Datos de ejemplo: carga tus dos archivos HAR para ver tus resultados.</p>
+<p class="empty" id="emp" hidden></p>
+<div id="out">
+<h2 id="hd"></h2>
+<div class="kpi" id="kpi"></div>
+<div class="bar" id="bar"></div>
+<div class="tools"><div id="chips"></div><input type="search" id="q" placeholder="Buscar endpoint…" aria-label="Buscar endpoint"><button class="btn" id="bTsv" type="button">Copiar tabla (Excel)</button><button class="btn" id="bMd" type="button">Copiar resumen (Jira/Slack)</button></div>
+<p class="note" id="cmsg" aria-live="polite">Toca una fila para ver el detalle: URLs, campos que cambiaron y la respuesta de cada ambiente.</p>
+<div class="scroll"><table id="tbl"><thead><tr><th>Estado</th><th>Método</th><th>Endpoint y hallazgos</th><th>Status prod → prueba</th><th>Llamadas</th><th>ms prom. prod → prueba</th></tr></thead><tbody id="tb"></tbody></table></div>
+</div>
+</div></section>
+
+<style>
+.how{background:var(--zone);padding:30px 0 40px;border-top:1px solid var(--line)}
+.how h2{font-size:clamp(22px,3vw,30px);font-weight:600}
+.how ol{list-style:none;padding:0;margin:18px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:14px;counter-reset:s}
+.how ol>li{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:16px;counter-increment:s;font-size:15px}
+.how ol>li::before{content:counter(s);display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--cob);color:#fff;font:600 15px var(--h);margin-bottom:10px}
+.how kbd{font:12px var(--m);padding:1px 5px;border:1px solid var(--line);border-radius:4px}
+.how p{margin:16px 0 0;font-size:14px;color:var(--mut);max-width:82ch}
+h3.fp{font-size:20px;margin:28px 0 0}
+ul.fp{margin:12px 0 0;padding-left:20px;display:grid;gap:8px;max-width:82ch;font-size:15px}
+</style>
+<section class="how"><div class="w">
+<h2>Cómo sacar el HAR en Chrome</h2>
+<ol>
+<li>Abre la página e inicia sesión. Presiona <kbd>F12</kbd> y entra a la pestaña <b>Network</b>.</li>
+<li>Marca <b>Keep log</b> (en versiones anteriores se llama <b>Preserve log</b>) y <b>Disable cache</b>. Limpia la lista con el ícono ⊘ y recarga con <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>R</kbd>.</li>
+<li>Recorre el flujo que tocó el cambio, con los mismos clics y un usuario equivalente en ambos ambientes.</li>
+<li>Exporta con el ícono de descarga <b>↓</b> de la barra de Network (Export HAR), o clic derecho en la lista → <b>Save all as HAR</b>. Deja el filtro en <b>All</b>.</li>
+<li>Repite en producción y suelta los dos archivos arriba.</li>
+</ol>
+<h3 class="fp">Para que no salgan falsos positivos</h3>
+<ul class="fp">
+<li><b>Mismo flujo, mismo tipo de usuario.</b> Lo que recorras en un solo ambiente saldrá como “Falta” o “Nuevo”. Si en uno estás logueado y en el otro no, cambian los servicios.</li>
+<li><b>Sin bloqueadores.</b> Desactiva Brave Shields, AdBlock u otras extensiones en los dos sitios, o usa una ventana de incógnito sin extensiones.</li>
+<li><b>Captura limpia.</b> Limpia con ⊘ antes de recargar y exporta apenas termines: si la página sigue abierta, se suman llamadas repetidas.</li>
+<li><b>“Más lento” y “Nº de llamadas” son orientativos.</b> Repite la captura antes de reportarlos.</li>
+</ul>
+<p><b>Qué no revisa:</b> compara qué campos trae cada respuesta, no sus valores. Un precio o un texto equivocado con la misma estructura sale como OK, así que eso se sigue validando en la pantalla.</p>
+<p>La versión sanitizada quita cookies y cabeceras de autorización; si tu Chrome no la muestra, el HAR normal también sirve y tampoco sale de tu navegador. Los IDs distintos entre ambientes se agrupan solos: <code>/customer/48213</code> y <code>/customer/90117</code> cuentan como <code>/customer/{n}</code>.</p>
+</div></section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SVC=new Set(['xhr','fetch','eventsource','websocket']);
+const TP=/google-analytics|googletagmanager|doubleclick|googlesyndication|googleadservices|facebook\.(com|net)|hotjar|clarity\.ms|newrelic|nr-data\.net|datadoghq|browser-intake|sentry\.io|segment\.(io|com)|mixpanel|optimizely|amplitude|tiktok|linkedin|bat\.bing|criteo|appdynamics|dynatrace|onetrust|cookielaw|fullstory|braze|branch\.io|adsrvr|taboola|outbrain|pinterest|snapchat|analytics\.twitter|onesignal|rc\.vtex\.com/i;
+const BUST=new Set(['_','t','ts','v','cb','cachebuster','timestamp','nocache','rnd','rand','_t','workspace','appsEtag','__bindingId']);
+const BEN=/BLOCKED_BY_CLIENT/i;
+const F={falta:['Falta en prueba',3],error:['Error en prueba',3],gql:['Respuesta con errors',3],status:['Status distinto',2],bloq:['Bloqueado por el navegador',2],resp:['Respuesta distinta',2],req:['Request distinto',2],nuevo:['Nuevo en prueba',2],ambos:['Falla también en prod',1],lento:['Más lento',1],cant:['Nº de llamadas',1]};
+const ORD=Object.keys(F), SEV=['ok','menor','revisar','critico'];
+const SL={critico:'Crítico',revisar:'Revisar',menor:'Menor',ok:'OK'};
+
+let S={P:[],T:[],nP:'',nT:'',sample:false,mode:'svc',tp:true,host:false,f:'all',q:''};
+let rows=[],vis=[],cnt={},open=new Set(),errs={P:'',T:''};
+
+function jsonKeys(t){
+  t=(t||'').trim(); if(!t||!/^[\[{]/.test(t)) return null;
+  let o; try{o=JSON.parse(t)}catch{return null}
+  const out=new Set(),h=new Set();
+  const id=x=>/^\d+$/.test(x)||/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(x)||(/^[\w-]{20,}$/.test(x)&&/\d/.test(x))?'{id}':x;
+  (function w(v,p,d){
+    if(out.size>800||d>8) return;
+    if(Array.isArray(v)){if(!v.length){h.add(p+'[]');return}for(const x of v.slice(0,25)) w(x,p+'[]',d+1);return}
+    if(v&&typeof v==='object'){const ks=Object.keys(v);if(!ks.length&&p){h.add(p);return}for(const k of ks){const q=(p?p+'.':'')+id(k);out.add(q);w(v[k],q,d+1)}}
+    else if(v===null&&p) h.add(p);
+  })(o,'',0);
+  const er=o&&!Array.isArray(o)&&o.errors;
+  const ge=Array.isArray(er)&&er.length?String((er[0]&&(er[0].message||er[0].code))||'errors[]').slice(0,200):'';
+  return {k:[...out],h:[...h],ge};
+}
+const under=(k,p)=>k.length>p.length&&k.startsWith(p)&&(k[p.length]==='.'||k[p.length]==='[');
+function qKeys(u){try{return [...new Set(new URL(u).searchParams.keys())].filter(k=>!BUST.has(k)).sort()}catch{return []}}
+function b64(s){try{return new TextDecoder().decode(Uint8Array.from(atob(s),c=>c.charCodeAt(0)))}catch{return ''}}
+
+function parseHar(txt){
+  let j; try{j=JSON.parse(txt)}catch{throw Error('El archivo no es JSON válido.')}
+  const es=j&&j.log&&j.log.entries; if(!Array.isArray(es)) throw Error('No parece un HAR: falta log.entries.');
+  return es.map(e=>{
+    const r=e.request||{},s=e.response||{},c=s.content||{},mt=String(c.mimeType||'').split(';')[0].trim();
+    let body=String(c.text||''); if(c.encoding==='base64') body=/json|text|xml|javascript/.test(mt)?b64(body):'';
+    const pd=String((r.postData&&r.postData.text)||''); let op='';
+    try{const x=new URL(r.url);op=x.searchParams.get('operationName')||'';
+      if(!op){const ex=x.searchParams.get('extensions'),hs=ex&&JSON.parse(ex).persistedQuery;if(hs&&hs.sha256Hash)op='hash '+String(hs.sha256Hash).slice(0,8)}}catch{}
+    if(!op&&pd&&/graphql/i.test(r.url||'')){try{const o=JSON.parse(pd);op=String((Array.isArray(o)?o[0]:o).operationName||'')}catch{}}
+    const rj=jsonKeys(body),bj=jsonKeys(pd);
+    return {m:String(r.method||'GET').toUpperCase(),u:String(r.url||''),st:+s.status||0,er:String(s._error||e._error||''),t:Math.round(+e.time||0),mt,ty:String(e._resourceType||'').toLowerCase(),
+      rk:rj&&rj.k,rh:rj?rj.h:[],ge:rj?rj.ge:'',hb:!!body.trim(),qk:qKeys(r.url),bk:bj&&bj.k,bh:bj?bj.h:[],op,sn:body.slice(0,1500)};
+  });
+}
+
+function keep(e){
+  if(!/^https?:/i.test(e.u)) return false;
+  if(S.tp&&TP.test(e.u)) return false;
+  if(S.mode==='svc'){
+    if(e.m==='OPTIONS'||e.ty==='preflight') return false;
+    return e.ty?SVC.has(e.ty):(/json|xml|graphql/.test(e.mt)||e.m!=='GET');
+  }
+  return true;
+}
+function seg(s){
+  if(/^\d+$/.test(s)) return '{n}';
+  if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)) return '{uuid}';
+  if(/^[0-9a-f]{12,}$/i.test(s)&&/\d/.test(s)) return '{hash}';
+  if(/^[\w-]{24,}$/.test(s)&&/\d/.test(s)&&/[a-z]/i.test(s)) return '{token}';
+  return s.replace(/([.\-_])[0-9a-f]{6,}(?=\.[a-z0-9]+$)/i,'$1{hash}');
+}
+function keyOf(e){
+  let h='',p=e.u; try{const x=new URL(e.u);h=x.host;p=x.pathname}catch{}
+  p=p.split('/').map(seg).join('/').replace(/\/+$/,'')||'/';
+  return e.m+' '+(S.host?h:'')+p+(e.op?' #'+e.op:'');
+}
+function host(u){try{return new URL(u).host}catch{return ''}}
+function agg(a){
+  const real=a.filter(x=>x.st>0),blk=a.filter(x=>!x.st&&BEN.test(x.er||'')).length,ab=a.length-real.length-blk;
+  const rk=new Set(),rh=new Set(),qk=new Set(),bk=new Set(),bh=new Set(),add=(S,l)=>(l||[]).forEach(k=>S.add(k)); let json=false,hb=false,ge='';
+  for(const x of real){if(x.hb??!!x.sn)hb=true;if(x.rk){json=true;add(rk,x.rk);add(rh,x.rh)}if(x.ge&&!ge)ge=x.ge}
+  for(const x of a){add(qk,x.qk);if(x.bk){add(bk,x.bk);add(bh,x.bh)}}
+  const base=real.length?real:a,w=real.find(x=>x.sn)||base[0]||{},srt=l=>[...new Set(l)].sort((x,y)=>x-y);
+  return {n:a.length,real:real.length,blk,ab,st:srt(real.map(x=>x.st)),ns:srt(real.map(x=>x.st===304?200:x.st)).join(),
+    t:base.length?Math.round(base.reduce((s,x)=>s+x.t,0)/base.length):0,mx:Math.max(0,...base.map(x=>x.t)),
+    err:real.some(x=>x.st>=400)||(!real.length&&ab>0),blocked:!real.length&&!ab&&blk>0,ge,rk,rh,qk,bk,bh,json,hb,
+    fails:[...new Set(a.filter(x=>!x.st).map(x=>x.er||'sin respuesta'))],hosts:[...new Set(a.map(x=>host(x.u)))],u:w.u||'',sn:w.sn||'',mt:w.mt||''};
+}
+const dif=(A,B,H)=>[...A].filter(k=>!B.has(k)&&!(H&&[...H].some(p=>under(k,p))));
+
+function compare(){
+  const G=l=>{const m=new Map();for(const e of l){if(!keep(e))continue;const k=keyOf(e);if(!m.has(k))m.set(k,[]);m.get(k).push(e)}return m};
+  const P=G(S.P),T=G(S.T);
+  rows=[...new Set([...P.keys(),...T.keys()])].map(k=>{
+    const a=agg(P.get(k)||[]),b=agg(T.get(k)||[]),fl=[],d={};
+    if(!b.n) fl.push('falta');
+    else if(!a.n){fl.push('nuevo');if(b.err)fl.push('error');else if(b.ge)fl.push('gql');if(b.blocked)fl.push('bloq')}
+    else{
+      if(b.blocked&&!a.blocked) fl.push('bloq');
+      if(b.err) fl.push(a.err&&a.ns===b.ns?'ambos':'error');
+      else if(b.ge) fl.push(a.ge?'ambos':'gql');
+      else if(a.real&&b.real&&a.ns!==b.ns) fl.push('status');
+      if(a.hb&&b.hb&&(!(b.err||b.ge)||a.err||a.ge)){
+        if(a.json&&b.json){d.rP=dif(a.rk,b.rk,b.rh);d.rT=dif(b.rk,a.rk,a.rh);if(d.rP.length||d.rT.length)fl.push('resp')}
+        else if(a.json!==b.json){d.fmt=true;fl.push('resp')}
+      }
+      d.qP=dif(a.qk,b.qk);d.qT=dif(b.qk,a.qk);d.bP=dif(a.bk,b.bk,b.bh);d.bT=dif(b.bk,a.bk,a.bh);
+      if(d.qP.length||d.qT.length||d.bP.length||d.bT.length) fl.push('req');
+      if(b.t>a.t*2&&b.t-a.t>500) fl.push('lento');
+      if(a.real&&b.real&&a.real!==b.real) fl.push('cant');
+    }
+    fl.sort((x,y)=>F[y][1]-F[x][1]||ORD.indexOf(x)-ORD.indexOf(y));
+    const m=k.slice(0,k.indexOf(' '));
+    return {k,m,p:k.slice(m.length+1),a,b,fl,d,sev:SEV[Math.max(0,...fl.map(f=>F[f][1]))]};
+  }).sort((x,y)=>SEV.indexOf(y.sev)-SEV.indexOf(x.sev)||x.p.localeCompare(y.p)||x.m.localeCompare(y.m));
+  rows.forEach((r,i)=>r.i=i);
+}
+
+function zone(s){
+  const L=S[s],c=$('#c'+s);
+  $('#z'+s).classList.toggle('on',!!L.length);
+  $('#n'+s).textContent=L.length?S['n'+s]:(s==='P'?'Suelta aquí el HAR de producción':'Suelta aquí el HAR de prueba');
+  c.classList.toggle('err',!!errs[s]);
+  c.textContent=errs[s]||(L.length?`${L.length} solicitudes · ${L.filter(keep).length} con el filtro actual · clic para cambiar`:'o haz clic para elegirlo');
+}
+function stc(x){
+  if(!x.n) return '—';
+  if(!x.real) return `<span class="bad">${x.blocked?'bloqueado':'sin respuesta'}</span>`;
+  return x.st.map(s=>s>=400?`<span class="bad">${s}</span>`:s).join(', ')+(x.ge?' <span class="bad">errors</span>':'');
+}
+function side(t,x){
+  if(!x.n) return `<div><h3>${t}</h3><p class="bad">No se llamó a este servicio.</p></div>`;
+  const nr=x.blk||x.ab?`<dt>Sin respuesta</dt><dd>${x.blk?x.blk+' bloqueadas por el navegador':''}${x.blk&&x.ab?' · ':''}${x.ab?x.ab+' canceladas o fallidas':''} (${esc(x.fails.join(', '))})</dd>`:'';
+  return `<div><h3>${t}</h3><dl><dt>Dominio</dt><dd>${esc(x.hosts.join(', '))}</dd><dt>URL</dt><dd>${esc(x.u)}</dd><dt>Status</dt><dd>${esc(x.st.join(', ')||'—')}</dd>${nr}${x.ge?`<dt>errors</dt><dd>${esc(x.ge)}</dd>`:''}<dt>Llamadas</dt><dd>${x.n}</dd><dt>Tiempo</dt><dd>${x.t} ms prom. · ${x.mx} ms máx.</dd><dt>Tipo</dt><dd>${esc(x.mt||'—')}</dd></dl></div>`;
+}
+const TIP={ambos:'Producción falla igual, así que no lo causó el cambio; repórtalo aparte si no está registrado.',
+  bloq:'Lo bloqueó una extensión o el escudo del navegador (Brave Shields, AdBlock), no el servidor. Desactívalo en los dos sitios y vuelve a capturar.',
+  gql:'El servicio respondió 200, pero el JSON trae una lista errors: en GraphQL (VTEX) así se ven las fallas.',
+  lento:'Un workspace de prueba suele tener menos caché que producción: repite la captura antes de reportarlo.',
+  cant:'Puede venir de recargas, scroll o de dejar la página abierta más tiempo: confírmalo repitiendo el mismo flujo.'};
+function det(r){
+  const d=r.d,L=(t,a)=>a&&a.length?`<p><b>${t}</b> ${a.slice(0,60).map(k=>`<code>${esc(k)}</code>`).join('')}${a.length>60?` y ${a.length-60} más`:''}</p>`:'';
+  const df=[L('Campos de respuesta que faltan en prueba:',d.rP),L('Campos de respuesta nuevos en prueba:',d.rT),L('Parámetros de URL que faltan en prueba:',d.qP),L('Parámetros de URL nuevos en prueba:',d.qT),L('Campos del body que faltan en prueba:',d.bP),L('Campos del body nuevos en prueba:',d.bT),
+    d.fmt?'<p><b>Cambió el formato:</b> un ambiente responde JSON y el otro no.</p>':'',...r.fl.filter(f=>TIP[f]).map(f=>`<p><b>${F[f][0]}:</b> ${TIP[f]}</p>`)].join('');
+  const pv=(t,x)=>x.sn?`<div><b>${t}</b><pre>${esc(x.sn)}</pre></div>`:'';
+  const pr=pv('Producción',r.a)+pv('Workspace de prueba',r.b);
+  return `<div class="cmp">${side('Producción',r.a)}${side('Workspace de prueba',r.b)}</div>${df?`<div class="dif">${df}</div>`:''}${pr?`<details><summary>Ver respuestas (primeros 1.500 caracteres)</summary><div class="cmp">${pr}</div></details>`:''}`;
+}
+
+function render(){
+  zone('P');zone('T');
+  $('#smp').hidden=!S.sample;
+  const ready=S.P.length&&S.T.length;
+  $('#out').hidden=!ready;$('#emp').hidden=!!ready;
+  if(!ready){$('#emp').textContent=S.P.length||S.T.length?'Falta el otro archivo: carga los dos HAR para comparar.':'Carga los dos archivos HAR para ver la comparación.';return}
+  cnt={critico:0,revisar:0,menor:0,ok:0};rows.forEach(r=>cnt[r.sev]++);
+  const N=rows.length,c=cnt,pl=(n,a,b)=>n===1?a:b;
+  $('#hd').textContent=!N?'No hay servicios con el filtro actual'
+    :c.critico?`${c.critico} ${pl(c.critico,'servicio falla o falta','servicios fallan o faltan')} en prueba${c.revisar?`, y ${c.revisar} más ${pl(c.revisar,'cambió','cambiaron')}`:''}`
+    :c.revisar?`Sin fallas críticas, pero ${c.revisar} ${pl(c.revisar,'servicio cambió','servicios cambiaron')} respecto a producción`
+    :`${pl(N,'El servicio responde','Los '+N+' servicios responden')} igual que en producción`;
+  $('#kpi').innerHTML=[['Servicios',N,''],['Críticos',c.critico,'critico'],['Revisar',c.revisar,'revisar'],['Menores',c.menor,'menor'],['OK',c.ok,'ok']]
+    .map(([l,v,k])=>`<div><strong class="${k}">${v}</strong><span>${l}</span></div>`).join('');
+  $('#bar').innerHTML=N?['critico','revisar','menor','ok'].map(k=>c[k]?`<i class="${k}" style="width:${c[k]/N*100}%" title="${SL[k]}: ${c[k]}"></i>`:'').join(''):'';
+  $('#chips').innerHTML=[['all','Todos',N],['critico','Críticos',c.critico],['revisar','Revisar',c.revisar],['menor','Menores',c.menor],['ok','OK',c.ok]]
+    .map(([k,l,n])=>`<button type="button" class="chip" data-f="${k}" aria-pressed="${S.f===k}">${l} · ${n}</button>`).join('');
+  const q=S.q.trim().toLowerCase();
+  vis=rows.filter(r=>(S.f==='all'||r.sev===S.f)&&(!q||(r.k+' '+r.a.u+' '+r.b.u).toLowerCase().includes(q)));
+  $('#tb').innerHTML=vis.length?vis.map(r=>{
+    const o=open.has(r.k);
+    return `<tr class="r" data-i="${r.i}" tabindex="0" aria-expanded="${o}"><td><span class="pill ${r.sev}">${SL[r.sev]}</span></td><td class="mono">${esc(r.m)}</td><td><div class="ep">${esc(r.p)}</div>${r.fl.length?`<div class="fl">${r.fl.map(f=>`<em>${F[f][0]}</em>`).join('')}</div>`:''}</td><td class="num mono">${stc(r.a)} → ${stc(r.b)}</td><td class="num">${r.a.n} / ${r.b.n}</td><td class="num">${r.a.n?r.a.t:'—'} → ${r.b.n?`<span class="${r.fl.includes('lento')?'bad':''}">${r.b.t}</span>`:'—'}</td></tr>`+(o?`<tr class="det"><td colspan="6">${det(r)}</td></tr>`:'');
+  }).join(''):'<tr><td colspan="6" class="empty">Nada coincide con el filtro.</td></tr>';
+}
+function run(){compare();render()}
+
+function sample(){
+  const AP='https://api.ejemplo.com',AT='https://api-ws-test.ejemplo.com';
+  const e=(b,m,p,st,t,body,o={})=>{const s=body==null?'':JSON.stringify(body,null,1),j=jsonKeys(s),bj=o.b?jsonKeys(JSON.stringify(o.b)):null;
+    return {m,u:b+p,st,er:'',t,mt:o.mt||'application/json',ty:o.ty||'fetch',rk:j&&j.k,rh:j?j.h:[],ge:j?j.ge:'',hb:!!s,qk:qKeys(b+p),bk:bj&&bj.k,bh:bj?bj.h:[],op:'',sn:s.slice(0,1500)}};
+  const ses=id=>({user:{id,name:'Cliente Demo',segment:'POSTPAGO'},expiresIn:3600});
+  const prof=id=>({id,firstName:'Ana',lastName:'Pérez',email:'ana@ejemplo.com',address:{district:'Miraflores',city:'Lima'}});
+  const plans={items:[{id:'P1',name:'Plan Max 69.90',price:69.9,data:'Ilimitado'}],total:1};
+  const pm={methods:[{type:'CARD',last4:'4242',brand:'VISA',default:true}]};
+  const notif={unread:2,items:[{id:1,title:'Tu recibo está listo'}]};
+  const cfg={locale:'es-PE',currency:'PEN',maintenance:false};
+  const inv={page:1,size:10,items:[{id:'F001-123',amount:89.9,status:'PENDING'}]};
+  const tok={accessToken:'eyJ…',expiresIn:3600};
+  const P=[
+    e(AP,'GET','/api/v1/session',200,120,ses(48213)),
+    e(AP,'GET','/api/v1/customer/48213/profile',200,210,prof(48213)),
+    e(AP,'GET','/api/v1/customer/48213/balance',200,180,{amount:89.9,currency:'PEN',dueDate:'2026-12-28',status:'PENDING'}),
+    e(AP,'GET','/api/v1/catalog/plans?region=LIM',200,340,plans),
+    e(AP,'GET','/api/v2/offers',200,260,{items:[{id:'O7',title:'Duplica tus gigas',validUntil:'2026-12-31'}]}),
+    e(AP,'POST','/api/v1/payments/methods',200,380,pm,{b:{customerId:48213}}),
+    e(AP,'GET','/api/v1/notifications',200,90,notif),
+    e(AP,'GET','/api/v1/config',200,60,cfg),
+    e(AP,'GET','/api/v1/customer/48213/invoices?page=1&size=10',200,410,inv),
+    e(AP,'POST','/api/v1/auth/refresh',200,150,tok,{b:{refreshToken:'x'}}),
+    e('https://www.googletagmanager.com','GET','/gtag/js?id=G-XXXX',200,80,null,{mt:'text/javascript',ty:'script'}),
+    e('https://www.ejemplo.com','GET','/static/js/main.3f9a1c2b.js',200,240,null,{mt:'text/javascript',ty:'script'})
+  ];
+  const T=[
+    e(AT,'GET','/api/v1/session',200,130,ses(90117)),
+    e(AT,'GET','/api/v1/customer/90117/profile',200,230,prof(90117)),
+    e(AT,'GET','/api/v1/customer/90117/balance',200,190,{amount:89.9,currency:'PEN',status:'PENDING'}),
+    e(AT,'GET','/api/v1/catalog/plans?region=LIM',500,1210,{error:'Internal Server Error',traceId:'a1b2c3'}),
+    e(AT,'POST','/api/v1/payments/methods',200,2400,pm,{b:{customerId:90117}}),
+    e(AT,'GET','/api/v1/notifications',200,95,notif),
+    e(AT,'GET','/api/v1/notifications',200,88,notif),
+    e(AT,'GET','/api/v1/feature-flags',200,70,{newCheckout:true,darkMode:false}),
+    e(AT,'GET','/api/v1/config',200,55,cfg),
+    e(AT,'GET','/api/v1/customer/90117/invoices?page=1&size=10',200,430,inv),
+    e(AT,'POST','/api/v1/auth/refresh',200,160,tok,{b:{refreshToken:'x',deviceId:'d-1'}}),
+    e('https://www.googletagmanager.com','GET','/gtag/js?id=G-XXXX',200,85,null,{mt:'text/javascript',ty:'script'}),
+    e('https://workspace-test.ejemplo.com','GET','/static/js/main.9be4d7a1.js',200,260,null,{mt:'text/javascript',ty:'script'})
+  ];
+  return {P,T,nP:'produccion-ejemplo.har',nT:'workspace-prueba-ejemplo.har',sample:true};
+}
+
+async function load(s,f){
+  try{
+    const list=parseHar(await f.text());
+    if(S.sample){S.P=[];S.T=[];S.nP=S.nT='';S.sample=false}
+    S[s]=list;S['n'+s]=f.name;errs[s]='';
+  }catch(err){errs[s]=err.message+' Vuelve a exportarlo desde Network.'}
+  open.clear();S.f='all';run();
+}
+for(const s of ['P','T']){
+  const z=$('#z'+s),inp=$('#f'+s);
+  inp.addEventListener('change',()=>{if(inp.files[0])load(s,inp.files[0]);inp.value=''});
+  z.addEventListener('dragover',e=>{e.preventDefault();z.classList.add('over')});
+  z.addEventListener('dragleave',()=>z.classList.remove('over'));
+  z.addEventListener('drop',e=>{e.preventDefault();z.classList.remove('over');const f=e.dataTransfer.files[0];if(f)load(s,f)});
+}
+document.querySelectorAll('input[name=mode]').forEach(i=>i.addEventListener('change',()=>{S.mode=i.value;open.clear();run()}));
+$('#oTp').addEventListener('change',e=>{S.tp=e.target.checked;run()});
+$('#oHost').addEventListener('change',e=>{S.host=e.target.checked;open.clear();run()});
+$('#bEx').addEventListener('click',()=>{Object.assign(S,sample());errs={P:'',T:''};open.clear();S.f='all';run()});
+$('#bClr').addEventListener('click',()=>{Object.assign(S,{P:[],T:[],nP:'',nT:'',sample:false,f:'all',q:''});$('#q').value='';errs={P:'',T:''};open.clear();run()});
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b){S.f=b.dataset.f;render()}});
+$('#q').addEventListener('input',e=>{S.q=e.target.value;render()});
+function tog(tr){const r=rows[+tr.dataset.i];if(open.has(r.k))open.delete(r.k);else open.add(r.k);render();const n=document.querySelector(`tr.r[data-i="${r.i}"]`);if(n)n.focus()}
+$('#tb').addEventListener('click',e=>{const tr=e.target.closest('tr.r');if(tr)tog(tr)});
+$('#tb').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('tr.r')){e.preventDefault();tog(e.target)}});
+
+const finds=r=>r.fl.map(f=>F[f][0]).join(', ');
+function tsv(){
+  const h=['Estado','Hallazgos','Método','Endpoint','Status prod','Status prueba','Llamadas prod','Llamadas prueba','ms prod','ms prueba','URL prod','URL prueba'];
+  return [h,...vis.map(r=>[SL[r.sev],finds(r)||'—',r.m,r.p,r.a.st.join(', ')||'—',r.b.st.join(', ')||'—',r.a.n,r.b.n,r.a.n?r.a.t:'',r.b.n?r.b.t:'',r.a.u,r.b.u])]
+    .map(a=>a.map(v=>String(v).replace(/[\t\r\n]+/g,' ')).join('\t')).join('\n');
+}
+function md(){
+  const c=cnt,L=['*Validación de servicios: workspace de prueba vs producción*',`Archivos: ${S.nP} (prod) / ${S.nT} (prueba)`,`${rows.length} servicios · Críticos ${c.critico} · Revisar ${c.revisar} · Menores ${c.menor} · OK ${c.ok}`];
+  for(const k of ['critico','revisar','menor']){
+    const rs=rows.filter(r=>r.sev===k); if(!rs.length) continue;
+    L.push('',`${SL[k]}:`);
+    rs.forEach(r=>L.push(`- ${r.k}: ${finds(r)}${r.a.n&&r.b.n?` (status ${r.a.st.join(',')} → ${r.b.st.join(',')}; ${r.a.t} → ${r.b.t} ms)`:''}`));
+  }
+  return L.join('\n');
+}
+async function copy(txt,label){
+  const m=$('#cmsg');
+  try{await navigator.clipboard.writeText(txt);m.textContent=label+' copiado al portapapeles.';const t=$('#cpy');if(t)t.remove()}
+  catch{m.textContent='El navegador no dejó copiar: selecciona el texto de abajo y cópialo.';let t=$('#cpy');if(!t){t=document.createElement('textarea');t.id='cpy';m.after(t)}t.value=txt;t.focus();t.select()}
+}
+$('#bTsv').addEventListener('click',()=>copy(tsv(),'Tabla'));
+$('#bMd').addEventListener('click',()=>copy(md(),'Resumen'));
+addEventListener('claude:export',e=>e.detail.setRows('#tbl',rows.map(r=>({Estado:SL[r.sev],Hallazgos:finds(r),'Método':r.m,Endpoint:r.p,'Status prod':r.a.st.join(', '),'Status prueba':r.b.st.join(', '),'Llamadas prod':r.a.n,'Llamadas prueba':r.b.n,'ms prod':r.a.t,'ms prueba':r.b.t}))));
+
+const slim=l=>l.map(x=>Object.assign({},x,{sn:''}));
+function start(d){
+  d=d||{};
+  if(Array.isArray(d.P)&&!d.sample) Object.assign(S,d);
+  else{Object.assign(S,sample());for(const k of ['mode','tp','host','f','q']) if(k in d) S[k]=d[k]}
+  $('#mSvc').checked=S.mode==='svc';$('#mAll').checked=S.mode==='all';$('#oTp').checked=S.tp;$('#oHost').checked=S.host;$('#q').value=S.q;
+  run();
+  const h=window.claude&&window.claude.hot;
+  if(h&&h.snapshot) h.snapshot(()=>S.sample?{mode:S.mode,tp:S.tp,host:S.host,f:S.f,q:S.q,sample:true}:Object.assign({},S,{P:slim(S.P),T:slim(S.T)}));
+}
+const H=window.claude&&window.claude.hot;
+if(H&&H.ready) H.ready(start); else start((H&&H.data)||{});
+}
+</script>
+</body>
+</html>
