@@ -4,7 +4,7 @@
 
 Esta página compara, **a nivel de API**, lo que llama la web en el **workspace de prueba** contra lo que llama en **producción**. Sirve para validar un cambio **antes del pase** y saber qué servicios faltan, fallan o responden distinto.
 
-**Abrir la página:** `https://TU-USUARIO.github.io/NOMBRE-DEL-REPO/`
+**Abrir la página:** `https://github.com/paulurbina/comparative-har`
 
 ---
 
