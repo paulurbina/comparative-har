@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guía de uso · Comparador de servicios HAR</title>
+<meta name="claude:search" content="Guía paso a paso para usar el Comparador de servicios HAR: cómo capturar un HAR en Chrome, subir los archivos de prueba y producción, leer el resumen, revisar la tabla en orden, marcar diferencias esperadas y exportar la evidencia. Documento de ayuda con capturas, tablas de estados y hallazgos, preguntas frecuentes y franja azul cobalto como el comparador.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0f1a,#e8ecf8);--mut:light-dark(#555e72,#9ba4ba);--zone:light-dark(#eef2ff,#11172e);--line:light-dark(#d5dbef,#262f50);--cob:#1240e0;--acc:light-dark(#1240e0,#8aa4ff);--h:'Space Grotesk',system-ui,sans-serif;--m:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.65 Inter,system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}html{scroll-padding-top:24px}
+.w{max-width:880px;margin:0 auto;padding:0 clamp(16px,4vw,32px)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--cob);color:#fff;padding:32px 0 30px}
+header .eb{margin:0 0 6px;font:600 15px var(--h);color:#c9d6ff}
+header h1{margin:0;font:600 clamp(32px,5vw,48px)/1.05 var(--h)}
+header p.sub{margin:12px 0 20px;color:#dfe6ff;max-width:60ch}
+.cta{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:999px;background:#fff;color:#1240e0;font-weight:600;text-decoration:none}
+.cta:hover{background:#e6ecff}
+</style>
+<header><div class="w">
+<p class="eb">Guía de uso</p>
+<h1>Comparador de servicios HAR</h1>
+<p class="sub">Cómo comparar la web de prueba con producción a nivel de API, paso a paso.</p>
+<a class="cta" href="index.html">Abrir el comparador →</a>
+</div></header>
+
+<style>
+main{padding:28px 0 56px}
+main h2{font:600 clamp(24px,3.2vw,30px)/1.15 var(--h);color:var(--acc);margin:48px 0 14px;padding-top:20px;border-top:1px solid var(--line)}
+main h3{font:600 21px/1.25 var(--h);margin:34px 0 10px}
+main p,main li{max-width:72ch}
+main .lead{font-size:18.5px;color:var(--ink)}
+main a{color:var(--acc)}
+main hr{border:0;border-top:1px solid var(--line);margin:40px 0}
+main code{font:0.88em var(--m);background:var(--zone);padding:2px 6px;border-radius:5px}
+main pre{background:var(--zone);border:1px solid var(--line);border-radius:10px;padding:16px;font:14px/1.5 var(--m)}
+main pre code{background:none;padding:0}
+main img{display:block;width:100%;height:auto;margin:18px 0 8px;border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 24px rgba(14,26,58,.08)}
+main ol,main ul{padding-left:24px}main li{margin:6px 0}
+main table{width:100%;border-collapse:collapse;font-size:15px;margin:14px 0}
+main th{text-align:left;background:light-dark(#0e1a3a,#1a2550);color:#fff;font-weight:600;padding:10px 12px}
+main td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+main tr:nth-child(even) td{background:light-dark(#f7f8fc,#0f1426)}
+.callout{border-left:5px solid var(--c);background:color-mix(in srgb,var(--c) 10%,var(--bg));border-radius:0 10px 10px 0;padding:12px 18px;margin:18px 0}
+.callout p{margin:0}.callout .cl{font:600 14px var(--h);color:var(--c);margin-bottom:4px}
+.nota{--c:var(--acc)}.tip{--c:light-dark(#13803d,#4ade80)}.imp{--c:light-dark(#6d28d9,#b69cff)}.warn{--c:light-dark(#b45309,#f6ad55)}.caut{--c:light-dark(#c8102e,#ff6b6b)}
+footer{border-top:1px solid var(--line);padding:24px 0 40px;color:var(--mut);font-size:14px}
+@media(max-width:600px){main table{font-size:14px}main th,main td{padding:8px}}
+</style>
+<main class="w">
+<p class="lead">Esta página compara, <strong>a nivel de API</strong>, lo que llama la
+web en el <strong>workspace de prueba</strong> contra lo que llama en
+<strong>producción</strong>. Sirve para validar un cambio <strong>antes
+del pase</strong> y saber qué servicios faltan, fallan o responden
+distinto.</p>
+<h2 id="índice">Índice</h2>
+<ol type="1">
+<li><a href="#1-qué-necesitas">Qué necesitas</a></li>
+<li><a href="#2-la-idea-en-30-segundos">La idea en 30 segundos</a></li>
+<li><a href="#3-paso-a-paso">Paso a paso</a></li>
+<li><a href="#4-qué-significa-cada-estado">Qué significa cada
+estado</a></li>
+<li><a href="#5-qué-significa-cada-hallazgo">Qué significa cada
+hallazgo</a></li>
+<li><a href="#6-opciones-de-la-página">Opciones de la página</a></li>
+<li><a href="#7-preguntas-frecuentes">Preguntas frecuentes</a></li>
+<li><a href="#8-para-no-tener-falsos-positivos">Para no tener falsos
+positivos</a></li>
+<li><a href="#9-lo-que-la-herramienta-no-hace">Lo que la herramienta no
+hace</a></li>
+<li><a href="#10-para-quien-mantiene-el-repositorio">Para quien mantiene
+el repositorio</a></li>
+</ol>
+<h2 id="1-qué-necesitas">1. Qué necesitas</h2>
+<ul>
+<li><strong>Google Chrome</strong>, o un navegador basado en
+Chrome.</li>
+<li>Acceso a la web de <strong>prueba</strong> y a la de
+<strong>producción</strong>.</li>
+<li>Un <strong>usuario equivalente</strong> en los dos ambientes (los
+dos logueados, o los dos sin sesión).</li>
+<li>Saber qué <strong>flujo</strong> tocó el cambio (por ejemplo: login,
+home, checkout).</li>
+</ul>
+<h2 id="2-la-idea-en-30-segundos">2. La idea en 30 segundos</h2>
+<pre><code>Producción  (referencia estable) ──┐
+                                   ├──►  Comparador  ──►  Qué falta, qué falla, qué cambió
+Prueba      (con el cambio)      ──┘</code></pre>
+<ol type="1">
+<li>Grabas lo que la web le pide al servidor en cada ambiente. Esa
+grabación es un archivo <strong>HAR</strong>.</li>
+<li>Subes los dos archivos a la página.</li>
+<li>La página empareja cada servicio de un ambiente con el del otro y te
+muestra solo lo que cambió.</li>
+</ol>
+<h2 id="3-paso-a-paso">3. Paso a paso</h2>
+<h3 id="paso-1-captura-el-har-de-producción">Paso 1. Captura el HAR de
+producción</h3>
+<ol type="1">
+<li>Abre la web de producción en Chrome e inicia sesión si hace
+falta.</li>
+<li>Presiona <strong>F12</strong> (en Mac: <strong>Cmd + Option +
+I</strong>) y entra a la pestaña <strong>Network</strong>.</li>
+<li>Marca <strong>Keep log</strong> (en versiones anteriores de Chrome
+se llama <em>Preserve log</em>) y <strong>Disable cache</strong>.</li>
+<li>Haz clic en <strong>⊘</strong> para limpiar la lista.</li>
+<li>Recarga la página (<strong>Ctrl + R</strong>, o <strong>Cmd +
+R</strong> en Mac) y recorre el flujo que tocó el cambio.</li>
+<li>Exporta el archivo con el ícono de descarga <strong>↓</strong> de la
+barra de Network (<strong>Export HAR</strong>), o con clic derecho en la
+lista → <strong>Save all as HAR (sanitized)</strong>.</li>
+</ol>
+<div class="callout tip"><p class="cl">Consejo</p><p>Un HAR corto por flujo (<code>login.har</code>,
+<code>home.har</code>, <code>checkout.har</code>) es mejor que varios
+minutos de navegación: tiene menos ruido y los conteos salen más
+parejos.</p></div>
+<h3 id="paso-2-captura-el-har-de-prueba">Paso 2. Captura el HAR de
+prueba</h3>
+<p>Repite el Paso 1 en el <strong>workspace de prueba</strong>, con el
+<strong>mismo flujo</strong>, los <strong>mismos clics</strong> y un
+<strong>usuario equivalente</strong>.</p>
+<div class="callout imp"><p class="cl">Importante</p><p>Si en un ambiente recorres pantallas que en el otro no,
+sus servicios saldrán como “Falta” o “Nuevo” aunque no haya ningún
+problema.</p></div>
+<h3 id="paso-3-abre-la-página-y-elige-qué-validas">Paso 3. Abre la
+página y elige qué validas</h3>
+<p><img src="guia-01-elegir-y-subir.png"
+alt="Selector “¿Qué estás validando?” y las tarjetas para subir los HAR de cada ambiente" /></p>
+<p>Arriba de todo eliges la dirección de la comparación:</p>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Opción</th>
+<th>Cuándo usarla</th>
+<th>Cuál es la referencia</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Prueba antes de desplegar</strong> <em>(por
+defecto)</em></td>
+<td>El cambio está en prueba y todavía no pasa a producción.</td>
+<td>Producción</td>
+</tr>
+<tr class="even">
+<td><strong>Producción tras el despliegue</strong></td>
+<td>El cambio ya pasó a producción y quieres confirmar que quedó igual
+que en prueba.</td>
+<td>Prueba</td>
+</tr>
+</tbody>
+</table></div>
+<p>Todo se marca respecto a la referencia. Por ejemplo, “Falta en
+prueba” significa que producción llama a ese servicio y prueba no.</p>
+<h3 id="paso-4-sube-los-archivos">Paso 4. Sube los archivos</h3>
+<ul>
+<li>Arrastra cada HAR a su tarjeta, o haz clic en la tarjeta para
+elegirlo.</li>
+<li>Puedes subir <strong>varios archivos por lado</strong>, juntos o de
+a uno, y se suman. Sube los mismos flujos en los dos lados.</li>
+<li>Si subes un archivo con un nombre que ya está, se agrega numerado:
+<code>archivo (1).har</code>. Si además es idéntico al anterior, la
+página te avisa para que no dupliques los conteos.</li>
+<li>Para quitar un archivo, usa la <strong>×</strong> que aparece al
+lado de su nombre.</li>
+</ul>
+<div class="callout nota"><p class="cl">Nota</p><p>Los archivos se leen <strong>solo en tu navegador</strong>:
+no se suben a ningún servidor.</p></div>
+<p>¿Quieres probar antes de capturar? Pulsa <strong>Ver ejemplo</strong>
+y la página se llena con datos inventados.</p>
+<h3 id="paso-5-lee-el-resumen">Paso 5. Lee el resumen</h3>
+<p><img src="guia-03-resultado.png"
+alt="Resumen: una frase con el veredicto, recuadros por estado, barra de colores y franja con las llamadas de cada ambiente" /></p>
+<p>De arriba hacia abajo:</p>
+<ol type="1">
+<li><strong>La frase</strong>: el veredicto en una línea. Por ejemplo,
+“2 servicios fallan o faltan en prueba, y 4 más cambiaron”.</li>
+<li><strong>Los recuadros</strong>: cuántos servicios hay en cada estado
+(Críticos, Revisar, Menores, Esperados, OK).</li>
+<li><strong>La barra</strong>: la misma información, en colores.</li>
+<li><strong>La franja de llamadas</strong>:
+<ul>
+<li><strong>Llamadas a servicios</strong>: solo las llamadas a la API
+(XHR y Fetch) con respuesta, sin analítica. <strong>Es la cifra que
+importa.</strong></li>
+<li><strong>Solicitudes totales en cada HAR</strong>: el mismo número
+que muestra el contador de Network. Es normal que no coincida entre
+ambientes.</li>
+</ul></li>
+</ol>
+<h3 id="paso-6-revisa-la-tabla-en-orden">Paso 6. Revisa la tabla, en
+orden</h3>
+<p><img src="guia-04-tabla.png"
+alt="Tabla de servicios con filtros, buscador y botones para exportar" /></p>
+<p>Por defecto la tabla muestra solo los servicios <strong>con
+diferencias</strong> (los OK quedan ocultos). Para ver todo, pulsa
+<strong>Todos</strong>; para encontrar un servicio, usa el buscador.</p>
+<p>Revisa en este orden:</p>
+<ol type="1">
+<li><strong>Críticos</strong>: cada uno necesita una explicación antes
+del pase.</li>
+<li><strong>Revisar</strong>: crúzalos con la lista de servicios que
+tocó desarrollo. Si el servicio está en la lista, es una diferencia
+esperada (Paso 7). Si no está, es un posible bug.</li>
+<li><strong>Cantidad distinta</strong>: importa si el servicio es parte
+del cambio o si se llama el doble (posible llamada duplicada).</li>
+<li><strong>Lo demás</strong>: el total del HAR y los Menores no deciden
+el pase.</li>
+</ol>
+<p><strong>Toca una fila para ver su detalle:</strong></p>
+<p><img src="guia-05-detalle.png"
+alt="Detalle de una fila: producción y prueba lado a lado, con el campo que falta en prueba" /></p>
+<p>El detalle muestra los dos ambientes lado a lado: dominio, URL,
+status, llamadas, tiempos, los campos que faltan o sobran y, al final,
+la respuesta de cada lado. Todo eso sirve como evidencia para reportar
+un bug.</p>
+<h3 id="paso-7-marca-lo-esperado">Paso 7. Marca lo esperado</h3>
+<p><img src="guia-06-esperado.png"
+alt="Fila marcada como esperada, con su motivo escrito" /></p>
+<p>Cuando una diferencia viene del cambio (por ejemplo, un servicio
+nuevo):</p>
+<ol type="1">
+<li>Pulsa <strong>Marcar</strong> en la última columna de la fila.</li>
+<li>Escribe el <strong>Motivo</strong>. Por ejemplo:
+<code>HU-123: servicio nuevo del cambio de API</code>.</li>
+</ol>
+<p>La fila pasa a <strong>Esperados</strong> y deja de contar como
+pendiente.</p>
+<div class="callout warn"><p class="cl">Atención</p><p>Las marcas no se guardan si cierras la página. Exporta la
+evidencia (Paso 8) antes de cerrarla.</p></div>
+<h3 id="paso-8-exporta-la-evidencia">Paso 8. Exporta la evidencia</h3>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Botón</th>
+<th>Qué hace</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Descargar Excel</strong></td>
+<td>Descarga un <code>.xlsx</code> con dos hojas:
+<strong>Resumen</strong> (totales y conteos) y
+<strong>Servicios</strong> (cada servicio, con filtros por
+columna).</td>
+</tr>
+<tr class="even">
+<td><strong>Copiar tabla (Excel)</strong></td>
+<td>Copia la tabla que se ve para pegarla en una hoja de cálculo.</td>
+</tr>
+<tr class="odd">
+<td><strong>Copiar resumen (Jira/Slack)</strong></td>
+<td>Copia un texto con los pendientes y los esperados (con su motivo),
+listo para pegar.</td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout imp"><p class="cl">Importante</p><p><strong>Listo para el pase = 0 Críticos y 0 por
+Revisar.</strong></p></div>
+<h2 id="4-qué-significa-cada-estado">4. Qué significa cada estado</h2>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Estado</th>
+<th>Qué significa</th>
+<th>Qué hacer</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Crítico</strong></td>
+<td>Algo se rompería con el pase.</td>
+<td>Bloquea el pase hasta tener una explicación.</td>
+</tr>
+<tr class="even">
+<td><strong>Revisar</strong></td>
+<td>Algo cambió y hay que confirmar si es intencional.</td>
+<td>Cruzarlo con la lista de desarrollo y marcarlo como esperado o
+reportarlo.</td>
+</tr>
+<tr class="odd">
+<td><strong>Menor</strong></td>
+<td>Algo que puede ser ruido de la captura.</td>
+<td>Solo reportarlo si se repite en otra captura.</td>
+</tr>
+<tr class="even">
+<td><strong>Esperado</strong></td>
+<td>Una diferencia que ya confirmaste como parte del cambio.</td>
+<td>Nada: ya tiene su motivo.</td>
+</tr>
+<tr class="odd">
+<td><strong>OK</strong></td>
+<td>Responde igual en los dos ambientes.</td>
+<td>Nada.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="5-qué-significa-cada-hallazgo">5. Qué significa cada
+hallazgo</h2>
+<p>Los ejemplos usan la opción <strong>Prueba antes de
+desplegar</strong>. Con la otra opción, “prueba” y “producción” se
+invierten.</p>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Hallazgo</th>
+<th>Qué pasó</th>
+<th>Qué hacer</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Falta en prueba</strong></td>
+<td>Producción llama a este servicio y prueba no.</td>
+<td>Confirmar si el cambio lo quitó a propósito. Si no, es bug.</td>
+</tr>
+<tr class="even">
+<td><strong>Error en prueba</strong></td>
+<td>Prueba responde con error (4xx o 5xx) o no responde.</td>
+<td>Reportarlo con la respuesta que muestra el detalle.</td>
+</tr>
+<tr class="odd">
+<td><strong>Respuesta con errors</strong></td>
+<td>Responde 200, pero el JSON trae una lista <code>errors</code>. Es
+típico de GraphQL (VTEX).</td>
+<td>Tratarlo como un error.</td>
+</tr>
+<tr class="even">
+<td><strong>Sin Allow-Origin en prueba</strong></td>
+<td>El OPTIONS no trae <code>Access-Control-Allow-Origin</code>, así que
+el navegador bloqueará la llamada real.</td>
+<td>Revisar la configuración CORS.</td>
+</tr>
+<tr class="odd">
+<td><strong>Status distinto</strong></td>
+<td>Cambió el código de respuesta sin ser un error (por ejemplo, 200 →
+204).</td>
+<td>Confirmarlo con desarrollo.</td>
+</tr>
+<tr class="even">
+<td><strong>CORS distinto</strong></td>
+<td>El servidor ya no permite métodos o cabeceras que antes
+aceptaba.</td>
+<td>Confirmarlo con desarrollo.</td>
+</tr>
+<tr class="odd">
+<td><strong>Bloqueado por el navegador</strong></td>
+<td>Una extensión (Brave Shields, AdBlock) bloqueó la llamada.</td>
+<td>Desactivar la extensión y capturar de nuevo.</td>
+</tr>
+<tr class="even">
+<td><strong>Respuesta distinta</strong></td>
+<td>Faltan o sobran campos en el JSON de la respuesta.</td>
+<td>Si <strong>faltan</strong> campos, es el mayor riesgo. Si son
+<strong>nuevos</strong>, casi nunca rompen nada.</td>
+</tr>
+<tr class="odd">
+<td><strong>Request distinto</strong></td>
+<td>Cambiaron los parámetros de la URL o los campos del body.</td>
+<td>Confirmarlo con desarrollo.</td>
+</tr>
+<tr class="even">
+<td><strong>Nuevo en prueba</strong></td>
+<td>Prueba llama a un servicio que producción no llama.</td>
+<td>Suele ser parte del cambio: confirmarlo y marcarlo como
+esperado.</td>
+</tr>
+<tr class="odd">
+<td><strong>Nº de llamadas distinto</strong></td>
+<td>El servicio se llama más o menos veces.</td>
+<td>Revisar si hay llamadas duplicadas.</td>
+</tr>
+<tr class="even">
+<td><strong>Falla también en producción</strong></td>
+<td>El servicio ya fallaba antes del cambio.</td>
+<td>No lo causó el cambio: reportarlo aparte si no está registrado.</td>
+</tr>
+<tr class="odd">
+<td><strong>Más lento</strong></td>
+<td>Prueba tarda más del doble y al menos 500 ms más.</td>
+<td>Repetir la captura antes de reportarlo.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="6-opciones-de-la-página">6. Opciones de la página</h2>
+<p><img src="guia-02-opciones.png" alt="Opciones de la página" /></p>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Opción</th>
+<th>Qué hace</th>
+<th>Por defecto</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Solo servicios (XHR/Fetch)</strong> /
+<strong>Todo</strong></td>
+<td>Compara solo las llamadas a la API, o todo lo que cargó la página
+(imágenes, scripts, estilos).</td>
+<td>Solo servicios</td>
+</tr>
+<tr class="even">
+<td><strong>Ocultar analítica y terceros</strong></td>
+<td>Deja fuera Google Analytics, Hotjar, OneSignal y similares.</td>
+<td>Activado</td>
+</tr>
+<tr class="odd">
+<td><strong>Incluir OPTIONS (preflight CORS)</strong></td>
+<td>Compara también las consultas CORS que hace el navegador antes de
+algunas llamadas.</td>
+<td>Activado</td>
+</tr>
+<tr class="even">
+<td><strong>Exigir el mismo nº de llamadas</strong></td>
+<td>Si un servicio se llama distinto número de veces, sale como Revisar
+(si no, como Menor).</td>
+<td>Activado</td>
+</tr>
+<tr class="odd">
+<td><strong>Distinguir por dominio</strong></td>
+<td>Trata como servicios distintos los que tienen la misma ruta en
+dominios diferentes.</td>
+<td>Desactivado</td>
+</tr>
+<tr class="even">
+<td><strong>Ver ejemplo</strong></td>
+<td>Carga datos inventados para probar la página.</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td><strong>Limpiar</strong></td>
+<td>Quita todos los archivos y las marcas.</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="7-preguntas-frecuentes">7. Preguntas frecuentes</h2>
+<p><strong>¿Por qué no coincide el número de solicitudes entre
+ambientes?</strong> El total del HAR incluye todo lo que cargó la
+página: imágenes, banners, analítica, el chat. Cambia con el scroll, el
+tiempo en la página y la caché. La cifra que importa es <strong>Llamadas
+a servicios</strong>.</p>
+<p><strong>¿Se suben mis archivos a algún lado?</strong> No. La página
+los lee en tu navegador. Igual conviene exportar la versión
+<em>sanitized</em>, que quita cookies y tokens.</p>
+<p><strong>Un servicio con IDs distintos en cada ambiente, ¿sale como
+dos servicios?</strong> No. La página reemplaza los IDs por
+<code>{n}</code>, así que <code>/customer/48213</code> y
+<code>/customer/90117</code> cuentan como
+<code>/customer/{n}</code>.</p>
+<p><strong>¿Por qué un OPTIONS aparece en un solo ambiente?</strong> El
+navegador guarda los OPTIONS en caché y no siempre los repite. Por eso,
+si aparecen en un solo lado, salen solo como Menor y no se suman al
+conteo de llamadas.</p>
+<p><strong>El botón Descargar Excel no hace nada.</strong> La primera
+vez necesita internet para cargar la librería de Excel. Si tu navegador
+bloquea la descarga, usa <strong>Copiar tabla (Excel)</strong> y pégala
+en una hoja.</p>
+<p><strong>¿Compara los valores, como precios o textos?</strong> No.
+Compara la estructura: qué campos trae cada respuesta. Los valores se
+siguen validando en pantalla.</p>
+<h2 id="8-para-no-tener-falsos-positivos">8. Para no tener falsos
+positivos</h2>
+<ul>
+<li><strong>Mismo flujo, mismo tipo de usuario</strong> en los dos
+ambientes.</li>
+<li><strong>Sin bloqueadores:</strong> desactiva Brave Shields, AdBlock
+u otras extensiones en los dos sitios, o usa una ventana de incógnito
+sin extensiones.</li>
+<li><strong>Capturas cortas y limpias:</strong> limpia Network con ⊘
+antes de recargar y exporta apenas termines el flujo.</li>
+<li><strong>Confirma antes de reportar:</strong> “Más lento” y “Nº de
+llamadas distinto” se confirman repitiendo la captura.</li>
+</ul>
+<h2 id="9-lo-que-la-herramienta-no-hace">9. Lo que la herramienta no
+hace</h2>
+<ul>
+<li><strong>No compara valores:</strong> un precio o un texto equivocado
+con la misma estructura sale como OK.</li>
+<li><strong>No reemplaza las pruebas funcionales:</strong> es un filtro
+rápido para saber dónde mirar.</li>
+<li><strong>Solo ve lo que capturaste:</strong> un servicio de una
+pantalla que no recorriste no aparece.</li>
+</ul>
+<h2 id="10-para-quien-mantiene-el-repositorio">10. Para quien mantiene
+el repositorio</h2>
+<p><strong>Archivos</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Archivo</th>
+<th>Qué es</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>index.html</code></td>
+<td>La página completa. No necesita servidor ni instalación.</td>
+</tr>
+<tr class="even">
+<td><code>README.md</code></td>
+<td>Esta guía, como se ve en GitHub.</td>
+</tr>
+<tr class="odd">
+<td><code>guia.html</code></td>
+<td>Esta misma guía publicada en la web (<code>…/guia.html</code>). Se
+genera desde este README: si cambias uno, actualiza el otro.</td>
+</tr>
+<tr class="even">
+<td><code>guia-01…06.png</code></td>
+<td>Las capturas que usa esta guía. Deben estar en la raíz, junto a
+<code>README.md</code>.</td>
+</tr>
+<tr class="odd">
+<td><code>.gitignore</code></td>
+<td>Evita que se suban archivos <code>.har</code> por error.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Publicar con GitHub Pages:</strong> Settings → Pages →
+Source: <strong>Deploy from a branch</strong> → Branch:
+<code>main</code>, carpeta <code>/ (root)</code> → Save. En uno o dos
+minutos queda en
+<code>https://TU-USUARIO.github.io/NOMBRE-DEL-REPO/</code>.</p>
+<p><strong>¿No se ven las imágenes de esta guía?</strong> Las capturas
+<code>guia-01…06.png</code> no están en la raíz del repositorio. Súbelas
+con <strong>Add file → Upload files</strong>, en la misma carpeta que
+<code>README.md</code>.</p>
+<div class="callout caut"><p class="cl">Cuidado</p><p>Nunca subas archivos <code>.har</code> al repositorio:
+pueden traer tokens y datos de clientes.</p></div>
+
+</main>
+<footer><div class="w"><a class="cta" style="background:var(--cob);color:#fff" href="index.html">Abrir el comparador →</a></div></footer>
+</body>
+</html>
